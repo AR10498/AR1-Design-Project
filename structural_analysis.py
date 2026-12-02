@@ -2,9 +2,7 @@ import math
 import numpy as np
 from computation_tools import compute_member_lengths
 
-# ==========================
 #   STRUCTURAL ANALYSIS - Reactions
-# ==========================
 def reset_reactions_and_loads(nodes):
     """
     Clear only the stored reaction data on nodes.
@@ -160,8 +158,8 @@ def solve_truss_joint_iteration(nodes, members, tol_length=1e-12, max_iter=100):
     # Map node labels to connected members
     node_connections = {n.label: [] for n in nodes.values()}
     for m in members.values():
-        node_connections[m.node_start().label].append(m)
-        node_connections[m.node_end().label].append(m)
+        node_connections[m.start_node.label].append(m)
+        node_connections[m.end_node.label].append(m)
 
     # Total forces at nodes = point loads + UDLs + reactions
     node_forces = {}
@@ -182,7 +180,7 @@ def solve_truss_joint_iteration(nodes, members, tol_length=1e-12, max_iter=100):
 
             # Helper: unit direction vector from node along member
             def dir_cos(m):
-                other = m.node_end() if m.node_start().label == n_label else m.node_start()
+                other = m.end_node if m.start_node.label == n_label else m.start_node
                 dx = other.coords[0] - node.coords[0]
                 dy = other.coords[1] - node.coords[1]
                 L = math.hypot(dx, dy)
@@ -249,7 +247,7 @@ def solve_truss_joint_iteration(nodes, members, tol_length=1e-12, max_iter=100):
             break
 
     for mname,mforce in member_forces.items():
-        members[mname].force = mforce
+        members[mname].axial_force = mforce
     
     return member_forces
 
@@ -265,20 +263,21 @@ def compute_member_bending_moments(members):
     Sagging is positive and plotted perpendicular to the load direction.
     """
     moments = {}
-    lengths = compute_member_lengths(members)
-
+    #lengths = compute_member_lengths(members)
+    lengths = {name:member.length for name, member in members.items()}
+    
     for m in members.values():
         L = lengths[m.name]
-        Fx_udl = m.F_x
-        Fy_udl = m.F_y
+        Fx_udl = m.udl_x
+        Fy_udl = m.udl_y
 
         # Determine end moments based on node condition
-        if "Fixed" in getattr(m.node_start, 'condition', ''):
+        if "Fixed" in m.start_node.condition:
             M_start = (Fy_udl*L**2/12 if abs(Fy_udl) > 1e-12 else Fx_udl*L**2/12)
         else:
             M_start = 0.0
 
-        if "Fixed" in getattr(m.node_end, 'condition', ''):
+        if "Fixed" in m.end_node.condition:
             M_end = (Fy_udl*L**2/12 if abs(Fy_udl) > 1e-12 else Fx_udl*L**2/12)
         else:
             M_end = 0.0

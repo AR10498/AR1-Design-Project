@@ -240,7 +240,7 @@ def extract_structure_from_dxf(file_path, units='mm', tol=1e-3):
 ##############################
 #   MATERIAL HANDLING (robust)
 ##############################
-def read_materials_from_excel(file_path, print_contents=True):
+def read_materials_from_excel(file_path):
     """
     Reads Excel and returns a normalized DataFrame keyed by Material name.
     Recognizes common column headers and maps them to: Material, E, Fy, Density.
@@ -289,9 +289,6 @@ def read_materials_from_excel(file_path, print_contents=True):
     # transform to enable simple lookup
     df.set_index('Label', inplace=True)
     df = df.transpose()
-    if print_contents:
-        print("\n<= Imported Materials (normalized):\n")
-        print(df)
 
     return df 
 

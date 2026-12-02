@@ -10,7 +10,9 @@ def visualize_truss(
     max_util=None,
     textscale=1.0,
     show_reactions=False,
-    plot_loads=False,
+    #plot_loads=False,
+    show_node_loads=False,
+    show_member_loads=False,
     show_stresses=False,
     show_utilisations=False,
     show_bending_moments=False,
@@ -97,6 +99,13 @@ def visualize_truss(
         x1, y1 = n1.coords[:2]
         x2, y2 = n2.coords[:2]
 
+        # Axial force convention:
+        #
+        #   Positive  -> tension     -> blue
+        #   Negative  -> compression -> red
+        #
+        # Force magnitudes are stored in:
+        #     m.axial_force
         # Base color for member
         col = "grey"
         if show_forces and not show_stresses:
@@ -221,33 +230,39 @@ def visualize_truss(
             ax.text(n.coords[0]+0.02, n.coords[1]+0.02, n.label,
                     fontsize=10*textscale, weight="bold")
 
-    # Plot node loads 
-    if plot_loads:
+    # Plot node loads
+    if show_node_loads:
         for n in nodes.values():
             Fx = n.F_x
             Fy = n.F_y
-            if Fx != 0:
-                dir_x = np.sign(-Fx)
-                start_x = n.coords[0]-dir_x*arrow_len
-                ax.arrow(start_x,n.coords[1], dir_x*arrow_len,0,
-                         fc='m', ec='m', width=head_width/10, head_width=head_width, head_length=head_length,
-                         length_includes_head=True, zorder=1000)
+    
+            # Horizontal load
+            # Positive Fx acts to the right
+            if Fx > 0:
+                ax.arrow(n.coords[0] - arrow_len, n.coords[1], arrow_len, 0, fc='m', ec='m', width=head_width/10, head_width=head_width, head_length=head_length, length_includes_head=True, zorder=1000)
                 if show_load_labels:
-                    ax.text(start_x-dir_x*text_offset,n.coords[1]+text_offset,
-                            f"Fx={Fx:+.1f}kN", color='m', fontsize=8*textscale, ha='center')
-            if Fy != 0:
-                dir_y = np.sign(-Fy)
-                start_y = n.coords[1]-dir_y*arrow_len
-                ax.arrow(n.coords[0], start_y, 0, dir_y*arrow_len,
-                         fc='m', ec='m', width=head_width/10, head_width=head_width, head_length=head_length,
-                         length_includes_head=True)
+                    ax.text(n.coords[0] - arrow_len - text_offset,n.coords[1] + text_offset,f"Fx={Fx:+.1f} kN",color='m',fontsize=8*textscale,ha='center')
+            elif Fx < 0:
+                ax.arrow(n.coords[0] + arrow_len,n.coords[1],-arrow_len,0,fc='m',ec='m',width=head_width/10,head_width=head_width,head_length=head_length,length_includes_head=True,zorder=1000)
+                
                 if show_load_labels:
-                    ax.text(n.coords[0], start_y-dir_y*text_offset,
-                            f"Fy={Fy:+.1f}kN", color='m', fontsize=8*textscale, ha='center')
+                    ax.text(n.coords[0] + arrow_len + text_offset,n.coords[1] + text_offset,f"Fx={Fx:+.1f} kN",color='m',fontsize=8*textscale,ha='center')
+    
+            # Vertical load
+            # Positive Fy acts downward
+            if Fy > 0:
+                ax.arrow(n.coords[0],n.coords[1] + arrow_len,0,-arrow_len,fc='m',ec='m',width=head_width/10,head_width=head_width,head_length=head_length,length_includes_head=True,zorder=1000)
+                if show_load_labels:
+                    ax.text(n.coords[0],n.coords[1] + arrow_len + text_offset,f"Fy={Fy:+.1f} kN",color='m',fontsize=8*textscale,ha='center')
+            elif Fy < 0:
+                ax.arrow(n.coords[0],n.coords[1] - arrow_len,0,arrow_len,fc='m',ec='m',width=head_width/10,head_width=head_width,head_length=head_length,length_includes_head=True,zorder=1000)
+    
+                if show_load_labels:
+                    ax.text(n.coords[0],n.coords[1] - arrow_len - text_offset,f"Fy={Fy:+.1f} kN",color='m',fontsize=8*textscale,ha='center')
 
     # Plot Member UDLs (Global Orientation) 
-    if plot_loads:
-        for m in members.values():    
+    if show_member_loads:
+        for m in members.values():  
             Fx_udl = m.udl_x 
             Fy_udl = m.udl_y
     
@@ -261,8 +276,10 @@ def visualize_truss(
             if L < 1e-9:
                 continue
     
-            # GLOBAL load direction
-            qx, qy = Fx_udl, -Fy_udl  # +Fy downward
+            # Positive UDL directions:
+            #   +udl_x → right
+            #   +udl_y → down
+            qx, qy = Fx_udl, -Fy_udl  
             qmag = math.hypot(qx, qy)
             if qmag == 0:
                 continue
@@ -328,15 +345,24 @@ def visualize_truss(
             Rx, Ry = n.R_x, n.R_y
     
             # Horizontal reaction arrow
-            if abs(Rx) > 1e-9:
+            if Rx > 1e-9:
                 dx = Rx/abs(Rx)*arrow_len
-                ax.arrow(n.coords[0]+dx, n.coords[1], -dx, 0,
-                         fc='black', ec='black', width=head_width/10, head_width=head_width, head_length=head_length,
-                         length_includes_head=True, zorder=1000)
-                if show_reaction_labels:
-                    ax.text(n.coords[0]+dx-np.sign(dx)*text_offset, n.coords[1]+text_offset,
-                            f"Rx={Rx:.1f} kN", color='black', fontsize=8*textscale, ha='center')
-    
+                ax.arrow(n.coords[0]-arrow_len, n.coords[1], arrow_len, 0,
+                         fc='black', ec='black', width=head_width/10, head_width=head_width, head_length=head_length, length_includes_head=True, zorder=1000)
+                
+            elif Rx < 0:
+                ax.arrow(n.coords[0]+arrow_len, n.coords[1], -arrow_len, 0,
+                         fc='black', ec='black', width=head_width/10, head_width=head_width, head_length=head_length, length_includes_head=True, zorder=1000)
+
+            if show_reaction_labels:
+                if Rx > 0:
+                    label_x = n.coords[0] - arrow_len - text_offset
+                else:
+                    label_x = n.coords[0] + arrow_len + text_offset
+                    
+                ax.text(label_x, n.coords[1]+text_offset, f"Rx={Rx:.1f} kN", 
+                        color='black', fontsize=8*textscale, ha='center')
+                
             # Vertical reaction arrow: always drawn below node
             vert_offset = arrow_len
             if Ry > 0:

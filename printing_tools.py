@@ -16,7 +16,6 @@ def member_dataframe(members):
     df.set_index("Member", inplace=True)
     title="    Assigned Member Material Properties"
     print(f'{title}\n', '-'*len(title))
-    print(df)
     return df
 
 

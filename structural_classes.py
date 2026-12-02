@@ -60,6 +60,9 @@ class Node:
     F_x, F_y : float
         Applied nodal loads.
 
+    F_xtotal, F_ytotal: float
+        Total loads (calculated)
+
     R_x, R_y : float
         Support reactions.
 
@@ -67,24 +70,21 @@ class Node:
         Labels of connected nodes.
     """
     def __init__(self, id, coords, label=None, condition="Pinned"):
-
         self.id = id
         self.coords = tuple(float(n) for n in coords)
-
         if label is None:
             label = index_to_label(id)
-
         self.label = label
         self.condition = condition
-
         # Applied loads
         self.F_x = 0.0
         self.F_y = 0.0
-
+        # total loads
+        self.F_xtotal = 0.0
+        self.F_ytotal = 0.0
         # Support reactions
         self.R_x = 0.0
         self.R_y = 0.0
-
         # Connected node labels
         self.connectivity = []
         
