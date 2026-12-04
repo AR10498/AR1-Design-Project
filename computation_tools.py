@@ -12,7 +12,7 @@ def compute_member_lengths(members):
         L = m.compute_length() #math.hypot(dx, dy)
         #if L < 1e-12:
         #    L = 0.0
-        lengths[m.name] = L
+        lengths[m.label] = L
     return lengths
 
 

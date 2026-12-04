@@ -10,7 +10,9 @@ def visualize_truss(
     max_util=None,
     textscale=1.0,
     show_reactions=False,
-    plot_loads=False,
+    #plot_loads=False,
+    show_node_loads=False,
+    show_member_loads=False,
     show_stresses=False,
     show_utilisations=False,
     show_bending_moments=False,
@@ -60,7 +62,7 @@ def visualize_truss(
     text_offset = 0.03 * span / max(len(nodes), 1)
 
     if show_stresses:
-        stresses = {m.name: m.stress for m in members.values()}
+        stresses = {m.label: m.stress for m in members.values()}
         
         # Stress colormap setup 
         stress_cmap, stress_norm = None, None
@@ -73,7 +75,7 @@ def visualize_truss(
         )    
 
     if show_utilisations:
-        utilisations = {m.name: m.utilisation for m in members.values()}
+        utilisations = {m.label: m.utilisation for m in members.values()}
 
         # Utilisation colormap setup
         util_cmap, util_norm = None, None
@@ -97,6 +99,13 @@ def visualize_truss(
         x1, y1 = n1.coords[:2]
         x2, y2 = n2.coords[:2]
 
+        # Axial force convention:
+        #
+        #   Positive  -> tension     -> blue
+        #   Negative  -> compression -> red
+        #
+        # Force magnitudes are stored in:
+        #     m.axial_force
         # Base color for member
         col = "grey"
         if show_forces and not show_stresses:
@@ -106,12 +115,12 @@ def visualize_truss(
        
         # Stress coloring
         if show_stresses:
-            sigma = stresses.get(m.name, 0.0)
+            sigma = stresses.get(m.label, 0.0)
             col = stress_cmap(stress_norm(sigma))
 
         # Utilisation overlay
-        if show_utilisations and utilisations and m.name in util_colors:
-            col = util_colors[m.name]
+        if show_utilisations and utilisations and m.label in util_colors:
+            col = util_colors[m.label]
 
 
         # Draw straight member
@@ -119,7 +128,7 @@ def visualize_truss(
 
         # Member labels 
         label = ""
-        if show_member_labels: label += f"{m.name}"
+        if show_member_labels: label += f"{m.label}"
         if show_material_labels and hasattr(m,"material") and m.material is not None:
             label += f"\n{m.material}"
         if show_force_labels:
@@ -127,15 +136,15 @@ def visualize_truss(
             if abs(F_val) > 1e-6:
                 label += f"\nF = {m.axial_force:.1f}"
         if show_bending_moment_labels:
-            M_max = m.moments.get('M_max', 0.0)
-            M_min = m.moments.get('M_min', 0.0)
+            M_max = m.bending_moments.get('M_max', 0.0)
+            M_min = m.bending_moments.get('M_min', 0.0)
             M_val = max(abs(M_max), abs(M_min))
             if abs(M_val) > 1e-6:            
                 label += f"\nM = {M_val:.1f}"
-        if show_stress_labels and stresses and m.name in stresses:
-            sigma_val = stresses[m.name]
+        if show_stress_labels and stresses and m.label in stresses:
+            sigma_val = stresses[m.label]
             if abs(sigma_val) > 1e-6:
-                label += f"\nσ = {stresses[m.name]:.1f} MPa"
+                label += f"\nσ = {stresses[m.label]:.1f} MPa"
                 
         if label:
             dx = x2 - x1
@@ -181,12 +190,10 @@ def visualize_truss(
     # Draw bending moment curves separately 
     if show_bending_moments:
         for m in members.values():
-            moments = m.moments
+            moments = m.bending_moments
             if 'points' not in moments:
                 continue
             M_curve = np.array(moments['points'])
-            sx = 1 #positive to right
-            sy = -1 #positive down
             if np.allclose(M_curve,0.0): continue
 
             x1, y1 = m.start_node.coords[:2]
@@ -202,9 +209,9 @@ def visualize_truss(
             xs_curve = np.linspace(x1,x2,n_points)
             ys_curve = np.linspace(y1,y2,n_points)
 
-            sagging = M_curve*moment_scale
-            plot_xs = xs_curve + sx*nx*sagging
-            plot_ys = ys_curve + sy*ny*sagging
+            sagging = -M_curve*moment_scale
+            plot_xs = xs_curve - nx*sagging
+            plot_ys = ys_curve - ny*sagging
             ax.plot(plot_xs, plot_ys, color="orange", lw=2, zorder=3)
 
     # Plot nodes 
@@ -221,33 +228,39 @@ def visualize_truss(
             ax.text(n.coords[0]+0.02, n.coords[1]+0.02, n.label,
                     fontsize=10*textscale, weight="bold")
 
-    # Plot node loads 
-    if plot_loads:
+    # Plot node loads
+    if show_node_loads:
         for n in nodes.values():
             Fx = n.F_x
             Fy = n.F_y
-            if Fx != 0:
-                dir_x = np.sign(-Fx)
-                start_x = n.coords[0]-dir_x*arrow_len
-                ax.arrow(start_x,n.coords[1], dir_x*arrow_len,0,
-                         fc='m', ec='m', width=head_width/10, head_width=head_width, head_length=head_length,
-                         length_includes_head=True, zorder=1000)
+    
+            # Horizontal load
+            # Positive Fx acts to the right
+            if Fx > 0:
+                ax.arrow(n.coords[0] - arrow_len, n.coords[1], arrow_len, 0, fc='m', ec='m', width=head_width/10, head_width=head_width, head_length=head_length, length_includes_head=True, zorder=1000)
                 if show_load_labels:
-                    ax.text(start_x-dir_x*text_offset,n.coords[1]+text_offset,
-                            f"Fx={Fx:+.1f}kN", color='m', fontsize=8*textscale, ha='center')
-            if Fy != 0:
-                dir_y = np.sign(-Fy)
-                start_y = n.coords[1]-dir_y*arrow_len
-                ax.arrow(n.coords[0], start_y, 0, dir_y*arrow_len,
-                         fc='m', ec='m', width=head_width/10, head_width=head_width, head_length=head_length,
-                         length_includes_head=True)
+                    ax.text(n.coords[0] - arrow_len - text_offset,n.coords[1] + text_offset,f"Fx={Fx:+.1f} kN",color='m',fontsize=8*textscale,ha='center')
+            elif Fx < 0:
+                ax.arrow(n.coords[0] + arrow_len,n.coords[1],-arrow_len,0,fc='m',ec='m',width=head_width/10,head_width=head_width,head_length=head_length,length_includes_head=True,zorder=1000)
+                
                 if show_load_labels:
-                    ax.text(n.coords[0], start_y-dir_y*text_offset,
-                            f"Fy={Fy:+.1f}kN", color='m', fontsize=8*textscale, ha='center')
+                    ax.text(n.coords[0] + arrow_len + text_offset,n.coords[1] + text_offset,f"Fx={Fx:+.1f} kN",color='m',fontsize=8*textscale,ha='center')
+    
+            # Vertical load
+            # Positive Fy acts downward
+            if Fy > 0:
+                ax.arrow(n.coords[0],n.coords[1] + arrow_len,0,-arrow_len,fc='m',ec='m',width=head_width/10,head_width=head_width,head_length=head_length,length_includes_head=True,zorder=1000)
+                if show_load_labels:
+                    ax.text(n.coords[0],n.coords[1] + arrow_len + text_offset,f"Fy={Fy:+.1f} kN",color='m',fontsize=8*textscale,ha='center')
+            elif Fy < 0:
+                ax.arrow(n.coords[0],n.coords[1] - arrow_len,0,arrow_len,fc='m',ec='m',width=head_width/10,head_width=head_width,head_length=head_length,length_includes_head=True,zorder=1000)
+    
+                if show_load_labels:
+                    ax.text(n.coords[0],n.coords[1] - arrow_len - text_offset,f"Fy={Fy:+.1f} kN",color='m',fontsize=8*textscale,ha='center')
 
     # Plot Member UDLs (Global Orientation) 
-    if plot_loads:
-        for m in members.values():    
+    if show_member_loads:
+        for m in members.values():  
             Fx_udl = m.udl_x 
             Fy_udl = m.udl_y
     
@@ -261,8 +274,10 @@ def visualize_truss(
             if L < 1e-9:
                 continue
     
-            # GLOBAL load direction
-            qx, qy = Fx_udl, -Fy_udl  # +Fy downward
+            # Positive UDL directions:
+            #   +udl_x → right
+            #   +udl_y → down
+            qx, qy = Fx_udl, -Fy_udl  
             qmag = math.hypot(qx, qy)
             if qmag == 0:
                 continue
@@ -328,15 +343,24 @@ def visualize_truss(
             Rx, Ry = n.R_x, n.R_y
     
             # Horizontal reaction arrow
-            if abs(Rx) > 1e-9:
+            if Rx > 1e-9:
                 dx = Rx/abs(Rx)*arrow_len
-                ax.arrow(n.coords[0]+dx, n.coords[1], -dx, 0,
-                         fc='black', ec='black', width=head_width/10, head_width=head_width, head_length=head_length,
-                         length_includes_head=True, zorder=1000)
-                if show_reaction_labels:
-                    ax.text(n.coords[0]+dx-np.sign(dx)*text_offset, n.coords[1]+text_offset,
-                            f"Rx={Rx:.1f} kN", color='black', fontsize=8*textscale, ha='center')
-    
+                ax.arrow(n.coords[0]-arrow_len, n.coords[1], arrow_len, 0,
+                         fc='black', ec='black', width=head_width/10, head_width=head_width, head_length=head_length, length_includes_head=True, zorder=1000)
+                
+            elif Rx < 0:
+                ax.arrow(n.coords[0]+arrow_len, n.coords[1], -arrow_len, 0,
+                         fc='black', ec='black', width=head_width/10, head_width=head_width, head_length=head_length, length_includes_head=True, zorder=1000)
+
+            if show_reaction_labels:
+                if Rx > 0:
+                    label_x = n.coords[0] - arrow_len - text_offset
+                else:
+                    label_x = n.coords[0] + arrow_len + text_offset
+                    
+                ax.text(label_x, n.coords[1]+text_offset, f"Rx={Rx:.1f} kN", 
+                        color='black', fontsize=8*textscale, ha='center')
+                
             # Vertical reaction arrow: always drawn below node
             vert_offset = arrow_len
             if Ry > 0:
@@ -367,5 +391,5 @@ def visualize_truss(
             cbar2.set_label("Utilisation ratio (σ / allowable)", fontsize=9 * textscale)
 
     ax.set_title("Truss Visualization", fontsize=11 * textscale)
-    #plt.show()
+    plt.show()
     return fig, ax

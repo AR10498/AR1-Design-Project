@@ -8,7 +8,7 @@ def member_dataframe(members):
     colnames = 'Member', 'Material', 'E', 'fc', 'ft', 'Density'
     df=pd.DataFrame(columns=colnames)
     for i,m in enumerate(members.values()):
-        df._set_value(index=i, col='Member', value=m.name)
+        df._set_value(index=i, col='Member', value=m.label)
         df._set_value(index=i, col='Material', value=m.material)
         props = m.properties
         for p in props:
@@ -16,7 +16,6 @@ def member_dataframe(members):
     df.set_index("Member", inplace=True)
     title="    Assigned Member Material Properties"
     print(f'{title}\n', '-'*len(title))
-    print(df)
     return df
 
 
