@@ -83,8 +83,8 @@ class Node:
         self.F_xtotal = 0.0
         self.F_ytotal = 0.0
         # Support reactions
-        self.R_x = 0.0
-        self.R_y = 0.0
+        self.R_x = None
+        self.R_y = None
         # Connected node labels
         self.connectivity = []
         

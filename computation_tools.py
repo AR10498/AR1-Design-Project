@@ -3,17 +3,7 @@ import math
 
 
 
-# --- Member lengths ---
-def compute_member_lengths(members):
-    lengths = {}
-    for m in members.values():
-        #dx = m.node_end.coords[0] - m.node_start.coords[0]
-        #dy = m.node_end.coords[1] - m.node_start.coords[1]
-        L = m.compute_length() #math.hypot(dx, dy)
-        #if L < 1e-12:
-        #    L = 0.0
-        lengths[m.label] = L
-    return lengths
+
 
 
 def compute_node_angles(nodes, members):

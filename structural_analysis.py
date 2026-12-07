@@ -1,6 +1,7 @@
 import math
 import numpy as np
-from computation_tools import compute_member_lengths
+import itertools
+
 
 #   STRUCTURAL ANALYSIS - Reactions
 def reset_reactions_and_loads(nodes):
@@ -9,8 +10,8 @@ def reset_reactions_and_loads(nodes):
     Does NOT touch applied loads (Fx, Fy, Fx_total, Fy_total, etc.)
     """
     for n in nodes.values():
-        n.Rx = 0.0
-        n.Ry = 0.0
+        n.R_x = 0.0
+        n.R_y = 0.0
 
 def compute_support_reactions(nodes, verbose=True):
     """
@@ -28,8 +29,8 @@ def compute_support_reactions(nodes, verbose=True):
     
     # Step 1: Identify supports 
     supports = {label: n for label, n in nodes.items()
-                if getattr(n, "condition", "").startswith("Reaction")}
-    reactions = {label: {"Rx": 0.0, "Ry": 0.0} for label in supports}
+                if n.condition.startswith("Reaction")}
+    reactions = {label: {"R_x": 0.0, "R_y": 0.0} for label in supports}
 
     if len(supports) < 1:
         print("! No supports found. Returning zeros.")
@@ -67,12 +68,12 @@ def compute_support_reactions(nodes, verbose=True):
     label_to_vars = {}
     for label, s in supports.items():
         Rx_rest, Ry_rest = restrained(s.condition)
-        label_to_vars[label] = {"Rx": None, "Ry": None}
+        label_to_vars[label] = {"R_x": None, "R_y": None}
         if Rx_rest:
-            label_to_vars[label]["Rx"] = len(unknowns)
+            label_to_vars[label]["R_x"] = len(unknowns)
             unknowns.append(f"{label}_Rx")
         if Ry_rest:
-            label_to_vars[label]["Ry"] = len(unknowns)
+            label_to_vars[label]["R_y"] = len(unknowns)
             unknowns.append(f"{label}_Ry")
 
     n_unknowns = len(unknowns)
@@ -80,44 +81,45 @@ def compute_support_reactions(nodes, verbose=True):
         print("! No restrained directions. Returning zeros.")
         return reactions
 
-    # --- Step 7: Assemble equilibrium equations ---
+    # Step 7: Assemble equilibrium equations 
     A = np.zeros((3, n_unknowns))
     b = np.zeros(3)
 
     # ΣFx = 0
     for label, vars in label_to_vars.items():
-        if vars["Rx"] is not None:
-            A[0, vars["Rx"]] = 1.0
+        if vars["R_x"] is not None:
+            A[0, vars["R_x"]] = 1.0
     b[0] = total_Fx
 
     # ΣFy = 0
     for label, vars in label_to_vars.items():
-        if vars["Ry"] is not None:
-            A[1, vars["Ry"]] = 1.0
+        if vars["R_y"] is not None:
+            A[1, vars["R_y"]] = 1.0
     b[1] = total_Fy
 
     # ΣM = 0 about reference
     for label, vars in label_to_vars.items():
         x, y = supports[label].coords[:2]
         dx, dy = x - x_ref, y - y_ref
-        if vars["Rx"] is not None:
-            A[2, vars["Rx"]] = dy
-        if vars["Ry"] is not None:
-            A[2, vars["Ry"]] = dx
+        if vars["R_x"] is not None:
+            A[2, vars["R_x"]] = dy
+        if vars["R_y"] is not None:
+            A[2, vars["R_y"]] = dx
     b[2] = M_loads
 
     # Step 8: Solve 
     sol, *_ = np.linalg.lstsq(A, b, rcond=None)
     for i, name in enumerate(unknowns):
         label, comp = name.split("_")
+        comp = f"R_{comp[-1]}"
         reactions[label][comp] = -sol[i]
 
     # Step 9: Equilibrium check 
-    Fx_check = total_Fx + sum(r["Rx"] for r in reactions.values())
-    Fy_check = total_Fy + sum(r["Ry"] for r in reactions.values())
+    Fx_check = total_Fx + sum(r["R_x"] for r in reactions.values())
+    Fy_check = total_Fy + sum(r["R_y"] for r in reactions.values())
     M_check = M_loads + sum(
-        (supports[l].coords[0] - x_ref) * r["Ry"] -
-        (supports[l].coords[1] - y_ref) * r["Rx"]
+        (supports[l].coords[0] - x_ref) * r["R_y"] -
+        (supports[l].coords[1] - y_ref) * r["R_x"]
         for l, r in reactions.items()
     )
 
@@ -125,7 +127,7 @@ def compute_support_reactions(nodes, verbose=True):
         print("\nSupport Reactions")
         print("\n-----------------")
         for label, r in reactions.items():
-            print(f"{label}: Rx={r['Rx']:+.3f}, Ry={r['Ry']:+.3f}")
+            print(f"{label}: Rx={r['R_x']:+.3f}, Ry={r['R_y']:+.3f}")
         print("\nEquilibrium Check")
         print("\n-----------------")
         print(f"ΣFx = {Fx_check:+.3f}")
@@ -133,8 +135,8 @@ def compute_support_reactions(nodes, verbose=True):
         print(f"ΣM  = {M_check:+.3f} (about {ref_label})")
 
     for label,comp in reactions.items():
-        nodes[label].R_x = comp['Rx']
-        nodes[label].R_y = comp['Ry']
+        nodes[label].R_x = comp['R_x']
+        nodes[label].R_y = comp['R_y']
 
     return reactions
 
@@ -263,7 +265,6 @@ def compute_member_bending_moments(members):
     Sagging is positive and plotted perpendicular to the load direction.
     """
     moments = {}
-    #lengths = compute_member_lengths(members)
     lengths = {name:member.length for name, member in members.items()}
     
     for m in members.values():
@@ -533,3 +534,65 @@ def compute_utilisations(members):
     else:
         print("\n=> All members within allowable limits.")
     return max_utilisation, utilisations
+
+
+
+def compute_node_angles(nodes, members):
+    """
+    Calculate the angle between connected members at each node.
+
+    Returns
+    -------
+    dict
+        Dictionary keyed by node label. Each entry contains
+        a list of tuples:
+
+        (
+            member_1_label,
+            member_2_label,
+            angle_degrees
+        )
+    """
+    node_angles = {}
+    # Loop through all nodes
+    for n in nodes.values():
+        # Find members connected to this node
+        connected = [m for m in members.values()
+                     if n in (m.start_node, m.end_node)]
+
+        # Need at least two connected members
+        # before an angle can be calculated
+        if len(connected) < 2:
+            continue
+
+        node_angles[n.label] = []
+        # Check every unique pair of members
+        for m1, m2 in itertools.combinations(connected, 2):
+            # Direction cosines already provide
+            # a unit vector along each member
+            cx1, cy1 = m1.direction_cosines
+            cx2, cy2 = m2.direction_cosines
+
+            # Reverse the vector if the member
+            # ends at the current node so that
+            # both vectors point away from the node
+            if n is m1.end_node:
+                cx1, cy1 = -cx1, -cy1
+
+            if n is m2.end_node:
+                cx2, cy2 = -cx2, -cy2
+
+            # Dot product of the two unit vectors
+            dot = cx1 * cx2 + cy1 * cy2
+
+            # Avoid small rounding errors causing
+            # values slightly outside [-1, 1]
+            dot = max(min(dot, 1.0), -1.0)
+
+            # Calculate included angle in degrees
+            angle = math.degrees(math.acos(dot))
+
+            # Store result
+            node_angles[n.label].append((m1.label,m2.label,angle))
+
+    return node_angles

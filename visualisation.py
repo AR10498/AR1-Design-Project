@@ -10,7 +10,6 @@ def visualize_truss(
     max_util=None,
     textscale=1.0,
     show_reactions=False,
-    #plot_loads=False,
     show_node_loads=False,
     show_member_loads=False,
     show_stresses=False,
@@ -341,37 +340,29 @@ def visualize_truss(
     if show_reactions:
         for n in nodes.values():
             Rx, Ry = n.R_x, n.R_y
-    
             # Horizontal reaction arrow
             if Rx > 1e-9:
-                dx = Rx/abs(Rx)*arrow_len
                 ax.arrow(n.coords[0]-arrow_len, n.coords[1], arrow_len, 0,
                          fc='black', ec='black', width=head_width/10, head_width=head_width, head_length=head_length, length_includes_head=True, zorder=1000)
-                
-            elif Rx < 0:
+                if show_reaction_labels:
+                    ax.text(n.coords[0]-arrow_len-text_offset, n.coords[1]+text_offset, f"Rx={Rx:.1f} kN", color='black', fontsize=8*textscale, ha='center')
+            elif Rx < -1e-9:
                 ax.arrow(n.coords[0]+arrow_len, n.coords[1], -arrow_len, 0,
                          fc='black', ec='black', width=head_width/10, head_width=head_width, head_length=head_length, length_includes_head=True, zorder=1000)
-
-            if show_reaction_labels:
-                if Rx > 0:
-                    label_x = n.coords[0] - arrow_len - text_offset
-                else:
-                    label_x = n.coords[0] + arrow_len + text_offset
-                    
-                ax.text(label_x, n.coords[1]+text_offset, f"Rx={Rx:.1f} kN", 
-                        color='black', fontsize=8*textscale, ha='center')
+                if show_reaction_labels:
+                    ax.text(n.coords[0]+arrow_len+text_offset, n.coords[1]+text_offset, f"Rx={Rx:.1f} kN", color='black', fontsize=8*textscale, ha='center')
                 
             # Vertical reaction arrow: always drawn below node
             vert_offset = arrow_len
-            if Ry > 0:
-                ax.arrow(n.coords[0], n.coords[1], 0, -vert_offset, fc='black', ec='black',
-                         width=head_width/10, head_width=head_width, head_length=head_length, length_includes_head=True)
+            if Ry > 1e-9:
+                ax.arrow(n.coords[0], n.coords[1]+vert_offset,0,-vert_offset, fc='black', ec='black',
+                         width=head_width/10, head_width=head_width, head_length=head_length, length_includes_head=True, zorder=1000)
                 if show_reaction_labels:
-                    ax.text(n.coords[0], n.coords[1]-vert_offset-text_offset,
+                    ax.text(n.coords[0], n.coords[1]+vert_offset+text_offset,
                             f"Ry={Ry:.1f} kN", color='black', fontsize=8*textscale, ha='center', va='top')
-            elif Ry < 0:
+            elif Ry < -1e-9:
                 ax.arrow(n.coords[0], n.coords[1]-vert_offset, 0, vert_offset, fc='black', ec='black',
-                         width=head_width/10, head_width=head_width, head_length=head_length, length_includes_head=True)
+                         width=head_width/10, head_width=head_width, head_length=head_length, length_includes_head=True, zorder=1000)
                 if show_reaction_labels:
                     ax.text(n.coords[0], n.coords[1]-vert_offset-text_offset,
                             f"Ry={Ry:.1f} kN", color='black', fontsize=8*textscale, ha='center', va='top')

@@ -23,8 +23,8 @@ def comparison_data(original_angles, new_angles, original_lengths, new_lengths, 
     cols = 'Node', 'Member Pair', 'Member', 'Old Angle (°)', 'New Angle (°)', 'Old Length', 'New Length'
     df = pd.DataFrame(columns=cols)
     for i,(node_label,angles) in enumerate(new_angles.items()):
-        for j, (m1, m2, new_ang, v1, v2) in enumerate(angles):
-            old_ang = next((ang for a_m1, a_m2, ang, _, _ in original_angles.get(node_label, []) if a_m1 == m1 and a_m2 == m2), None)
+        for j, (m1, m2, new_ang) in enumerate(angles):
+            old_ang = next((ang for a_m1, a_m2, ang in original_angles.get(node_label, []) if a_m1 == m1 and a_m2 == m2), None)
             
             vals1 = node_label, f'{m1}--{m2}', f'{m1}', old_ang, new_ang, original_lengths[m1], new_lengths[m1]
             for c, val in zip(cols, vals1):
