@@ -7,6 +7,7 @@ import matplotlib.cm as cm
 def visualize_truss(
     nodes,
     members,
+    ax=None,
     max_util=None,
     textscale=1.0,
     show_reactions=False,
@@ -45,7 +46,10 @@ def visualize_truss(
         "Reaction_Roller_V": (">", "k", "k")
     }
 
-    fig, ax = plt.subplots(figsize=(8, 8))
+    if ax is None:
+        fig, ax = plt.subplots(figsize=(8, 8))
+    else:
+        fig = ax.figure
     ax.set_aspect('equal')
     ax.grid(True)
 
@@ -382,5 +386,6 @@ def visualize_truss(
             cbar2.set_label("Utilisation ratio (σ / allowable)", fontsize=9 * textscale)
 
     ax.set_title("Truss Visualization", fontsize=11 * textscale)
-    plt.show()
+    if ax==None:
+        plt.show()
     return fig, ax

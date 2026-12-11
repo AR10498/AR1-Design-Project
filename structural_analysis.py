@@ -125,11 +125,11 @@ def compute_support_reactions(nodes, verbose=True):
 
     if verbose:
         print("\nSupport Reactions")
-        print("\n-----------------")
+        print("-----------------")
         for label, r in reactions.items():
             print(f"{label}: Rx={r['R_x']:+.3f}, Ry={r['R_y']:+.3f}")
         print("\nEquilibrium Check")
-        print("\n-----------------")
+        print("-----------------")
         print(f"ΣFx = {Fx_check:+.3f}")
         print(f"ΣFy = {Fy_check:+.3f}")
         print(f"ΣM  = {M_check:+.3f} (about {ref_label})")
@@ -342,7 +342,7 @@ def check_determinacy(nodes, members):
     print(f"Number of nodes (joints):    {n_nodes}")
     print(f"Number of members:           {n_members}")
     print(f"Number of unknown reactions: {n_reactions}")
-    print(f"Determinant (2j - (m+r)):    {determinacy}")
+    print(f"Determinancy (2j - (m+r)):    {determinacy}")
     print("-"*30)
     
     print()
@@ -397,7 +397,7 @@ def check_determinacy(nodes, members):
         print("\nNo obvious local mechanism nodes detected.")
 
 
-def calculate_stresses(members):
+def calculate_stresses(members, verbose=False):
     """
     Calculate combined member stresses.
 
@@ -418,6 +418,10 @@ def calculate_stresses(members):
 
     max_stress = 0.0
 
+    if verbose:
+        print("\nMember Stresses")
+        print("-------------")
+
     # Loop through all members
     for m in members.values():
 
@@ -428,19 +432,13 @@ def calculate_stresses(members):
         I = props['I_xx']
         y = props['y_xx']
 
-        # --------------------------
         # Calculate axial stress
-        # --------------------------
-
         F = m.axial_force
 
         # Convert force and area to MPa
         sigma_axial = (1e3 * F) / (A * 1e2)
 
-        # --------------------------
         # Calculate bending stress
-        # --------------------------
-
         moments = m.bending_moments
 
         M_max = moments["M_max"]
@@ -450,7 +448,7 @@ def calculate_stresses(members):
         M_max_abs = max(abs(M_max), abs(M_min))
 
         sigma_bending_max_abs = (
-            (M_max_abs * 1e6) * (y * 10)
+            (M_max_abs * 1e6) * y
             / (I * 1e4)
         )
 
@@ -470,21 +468,27 @@ def calculate_stresses(members):
 
         stresses[m.label] = sigma_total
 
+        if verbose:
+            print(m.label, sigma_total)
+
         # Update maximum stress found
         max_stress = max(max_stress, abs(sigma_total))
 
     return max_stress, stresses
 
-def compute_utilisations(members):
+def compute_utilisations(members, verbose=True):
     warn_limit=1.0
     utilisations = {}
     max_utilisation = 0.0
     overstressed = []
-    
-    print("\nUtilisation Summary")
-    print("="*75)
-    print(f"{'Member':<10} {'σ_total (MPa)':>15} {'Allow (MPa)':>15} {'Type':>12} {'Utilisation':>15}")
-    print("-"*75)
+
+    if verbose:
+        print("\nUtilisation Summary")
+        print("="*75)
+        print(f"{'Member':<10} {'σ_total (MPa)':>15} {'Allow (MPa)':>15} {'Type':>12} {'Utilisation':>15}")
+        print("-"*75)
+        print("-" * 75)
+
     
     for m in members.values():
         sigma = m.stress
@@ -523,16 +527,15 @@ def compute_utilisations(members):
             line = line + " ***"
             overstressed.append((m.label, util))
         print(line)
-    
-    print("-" * 75)
-    print(f"Max utilisation = {max_utilisation:.3f}")
-    
-    if overstressed:
-        print(f"\n!!! Overstressed members (util > {warn_limit}):")
-        for name, util in overstressed:
-            print(f"  - {name}: {util}")
-    else:
-        print("\n=> All members within allowable limits.")
+
+    if verbose:        
+        print(f"Max utilisation = {max_utilisation:.3f}")
+        if overstressed:
+            print(f"\n!!! Overstressed members (util > {warn_limit}):")
+            for name, util in overstressed:
+                print(f"  - {name}: {util}")
+        else:
+            print("\n=> All members within allowable limits.")
     return max_utilisation, utilisations
 
 
